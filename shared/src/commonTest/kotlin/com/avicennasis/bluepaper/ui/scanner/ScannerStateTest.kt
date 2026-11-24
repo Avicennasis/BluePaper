@@ -3,6 +3,7 @@ package com.avicennasis.bluepaper.ui.scanner
 import com.avicennasis.bluepaper.ble.BleScanner
 import com.avicennasis.bluepaper.ble.MockBleTransport
 import com.avicennasis.bluepaper.ble.ScannedDevice
+import com.avicennasis.bluepaper.config.PrinterProtocol
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
 private class FakeBleScanner(
     private val paired: List<ScannedDevice> = emptyList(),
     private val discoverable: List<ScannedDevice> = emptyList(),
+    override val supportedProtocols: Set<PrinterProtocol> = setOf(PrinterProtocol.NIIMBOT),
 ) : BleScanner {
     val scanCalls = mutableListOf<String>()
     var pairedCalls = 0
@@ -98,6 +100,35 @@ class ScannerStateTest {
         val devices = state.devices.value
         assertEquals(listOf("C9:36:C4:07:25:63", "BB:BB:BB:BB:BB:BB"), devices.map { it.address })
         assertTrue(devices.first().paired, "a paired printer stays marked paired after a scan sees it")
+        state.stopScan()
+    }
+
+    @Test
+    fun `a desktop scan lists the y813bt LE device but not its classic twin`() = runTest {
+        val le = dev("Y813BT-3456_LE", "E8:D4:1E:12:34:56")
+        val classic = dev("Y813BT-3456", "28:D4:1E:12:34:56")
+        val scanner = FakeBleScanner(
+            discoverable = listOf(le, classic),
+            supportedProtocols = setOf(PrinterProtocol.NIIMBOT, PrinterProtocol.TSPL),
+        )
+        val state = ScannerState(scanner, MockBleTransport(), this)
+
+        state.startScan()
+        advanceUntilIdle()
+
+        assertEquals(listOf(le), state.devices.value)
+        state.stopScan()
+    }
+
+    @Test
+    fun `a niimbot-only platform lists no y813bt`() = runTest {
+        val scanner = FakeBleScanner(discoverable = listOf(dev("Y813BT-3456_LE", "E8:D4:1E:12:34:56"), b21))
+        val state = ScannerState(scanner, MockBleTransport(), this)
+
+        state.startScan()
+        advanceUntilIdle()
+
+        assertEquals(listOf(b21), state.devices.value)
         state.stopScan()
     }
 

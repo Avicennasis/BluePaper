@@ -4,7 +4,7 @@ import com.avicennasis.bluepaper.ble.BleScanner
 import com.avicennasis.bluepaper.ble.BleTransport
 import com.avicennasis.bluepaper.ble.ConnectionState
 import com.avicennasis.bluepaper.ble.ScannedDevice
-import com.avicennasis.bluepaper.config.DeviceRegistry
+import com.avicennasis.bluepaper.ble.PrinterListing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +48,7 @@ class ScannerState(
                 // client (concurrent per-prefix scans got only the first prefix's results)
                 // and Android throttles scanners started in quick succession.
                 scanner.scan("")
-                    .filter { DeviceRegistry.isSupportedPrinterName(it.name) }
+                    .filter { PrinterListing.isListable(it, scanner.supportedProtocols) }
                     .collect { addOrMerge(it) }
             } catch (e: Exception) {
                 _error.value = e.message
@@ -63,7 +63,7 @@ class ScannerState(
         scope.launch {
             try {
                 scanner.pairedDevices()
-                    .filter { DeviceRegistry.isSupportedPrinterName(it.name) }
+                    .filter { PrinterListing.isListable(it, scanner.supportedProtocols) }
                     .forEach { addOrMerge(it.copy(paired = true)) }
             } catch (e: Exception) {
                 _error.value = "Could not list paired printers: ${e.message}"
