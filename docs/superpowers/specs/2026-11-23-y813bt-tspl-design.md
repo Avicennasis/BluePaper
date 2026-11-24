@@ -107,7 +107,6 @@ array:
 ```
 SIZE <w> mm,<h> mm
 GAP 3 mm,0 mm
-DIRECTION 0
 REFERENCE 0,0
 DENSITY 10
 SPEED 4
@@ -119,7 +118,9 @@ PRINT 1,<quantity>
 Lines end in `\r\n`. TSPL bitmaps print 0 bits as black (per the open-source TSPL clients), so the
 builder inverts the editor's rows. Bitmap mode 1, as the vendor driver sends (my call: copy what
 printed). Follow the vendor driver's integer-mm `SIZE` form, which is proven on this printer, unless
-the test print shows decimals work. "4x6 in" rounds to `SIZE 102 mm,152 mm`.
+the test print shows decimals work. "4x6 in" rounds to `SIZE 102 mm,152 mm`. No `DIRECTION`:
+the vendor driver never sends one (checked 2026-11-24 with `strings` on its filter), so the
+printer's stored default, which printed correctly through CUPS, applies.
 
 ### Printing (`printer/`)
 
@@ -194,7 +195,8 @@ this. It takes effect at their next login; until then, test runs can use `sg lp`
 These can only be read off paper. Each has a stated default and a fallback:
 
 - Bitmap polarity (default: invert). If the label prints as a negative, drop the inversion.
-- Orientation (default `DIRECTION 0`). If the top comes out last or mirrored, switch to `DIRECTION 1`.
+- Orientation (default: no `DIRECTION`, as the vendor driver). If the top comes out last or mirrored,
+  send `DIRECTION 1`.
 - Head width. If 812-dot rows clip at the edges, find the real width.
 - Bluetooth credit semantics and chunk size. If prints garble or stall, use `2af1` with 20-byte
   paced chunks.
