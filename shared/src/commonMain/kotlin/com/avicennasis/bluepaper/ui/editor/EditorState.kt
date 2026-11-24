@@ -5,7 +5,12 @@ import com.avicennasis.bluepaper.ble.BleTransport
 import com.avicennasis.bluepaper.config.DeviceConfig
 import com.avicennasis.bluepaper.config.DeviceRegistry
 import com.avicennasis.bluepaper.config.LabelSize
+import com.avicennasis.bluepaper.config.PrinterProtocol
+import com.avicennasis.bluepaper.printer.LabelJob
+import com.avicennasis.bluepaper.printer.LabelPrinter
+import com.avicennasis.bluepaper.printer.NiimbotLabelPrinter
 import com.avicennasis.bluepaper.printer.PrinterClient
+import com.avicennasis.bluepaper.printer.TsplLabelPrinter
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +32,8 @@ data class PrintProgress(
     val total: Int,
     val isPrinting: Boolean,
     val error: String? = null,
+    /** TSPL printers report nothing back: progress means "sent", never "printed". */
+    val sentOnly: Boolean = false,
 )
 
 class EditorState(
@@ -34,6 +41,10 @@ class EditorState(
     private val scope: CoroutineScope,
 ) {
     private val client = PrinterClient(transport)
+    private val printers: Map<PrinterProtocol, LabelPrinter> = mapOf(
+        PrinterProtocol.NIIMBOT to NiimbotLabelPrinter(client),
+        PrinterProtocol.TSPL to TsplLabelPrinter(transport),
+    )
     val undoManager = UndoManager()
 
     private val _elements = MutableStateFlow<List<LabelElement>>(emptyList())
@@ -531,26 +542,27 @@ class EditorState(
         }
         if (_printProgress.value.isPrinting) return  // already printing
 
-        val config = _selectedModel.value
-        val qty = _quantity.value
-        val dens = _density.value
+        val job = LabelJob(
+            config = _selectedModel.value,
+            labelSize = _selectedLabelSize.value,
+            rows = imageRows,
+            width = width,
+            height = height,
+            density = _density.value,
+            quantity = _quantity.value,
+        )
+        val qty = job.quantity
+        val sentOnly = job.config.protocol == PrinterProtocol.TSPL
+        val printer = printers.getValue(job.config.protocol)
 
-        _printProgress.value = PrintProgress(0, qty, true)
+        _printProgress.value = PrintProgress(0, qty, true, sentOnly = sentOnly)
 
         scope.launch {
             try {
-                client.printJob(
-                    config = config,
-                    imageRows = imageRows,
-                    width = width,
-                    height = height,
-                    density = dens,
-                    quantity = qty,
-                    onProgress = { completed, total ->
-                        _printProgress.value = PrintProgress(completed, total, true)
-                    },
-                )
-                _printProgress.value = PrintProgress(qty, qty, false)
+                printer.print(job) { completed, total ->
+                    _printProgress.value = PrintProgress(completed, total, true, sentOnly = sentOnly)
+                }
+                _printProgress.value = PrintProgress(qty, qty, false, sentOnly = sentOnly)
             } catch (e: Exception) {
                 _printProgress.value = PrintProgress(0, 0, false, error = e.message)
             }

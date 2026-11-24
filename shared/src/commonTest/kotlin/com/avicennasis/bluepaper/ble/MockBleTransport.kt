@@ -49,6 +49,15 @@ class MockBleTransport : BleTransport {
         sentRaw.add(packet)
     }
 
+    val sentStreams = mutableListOf<ByteArray>()
+
+    override suspend fun writeStream(data: ByteArray) {
+        if (_connectionState.value != ConnectionState.CONNECTED) {
+            throw PrinterNotConnectedException()
+        }
+        sentStreams.add(data)
+    }
+
     fun connectMock() {
         _connectionState.value = ConnectionState.CONNECTED
     }
@@ -56,6 +65,7 @@ class MockBleTransport : BleTransport {
     fun reset() {
         sentCommands.clear()
         sentRaw.clear()
+        sentStreams.clear()
         responseQueue.clear()
     }
 }

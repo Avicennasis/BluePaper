@@ -17,8 +17,9 @@ fun PrintDialog(
         title = {
             Text(
                 when {
-                    progress.isPrinting -> "Printing..."
+                    progress.isPrinting -> if (progress.sentOnly) "Sending..." else "Printing..."
                     progress.error != null -> "Print Error"
+                    progress.sentOnly -> "Sent"
                     else -> "Print Complete"
                 }
             )
@@ -32,10 +33,14 @@ fun PrintDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text("Page ${progress.completed} of ${progress.total}")
+                        Text(if (progress.sentOnly) "Sending to the printer..." else "Page ${progress.completed} of ${progress.total}")
                     }
                     progress.error != null -> {
                         Text(progress.error, color = MaterialTheme.colorScheme.error)
+                    }
+                    // A TSPL printer can't say whether labels came out, only that it took the job.
+                    progress.sentOnly -> {
+                        Text(if (progress.total == 1) "Sent 1 label to the printer." else "Sent ${progress.total} labels to the printer.")
                     }
                     else -> {
                         Text("All ${progress.total} labels printed successfully.")
