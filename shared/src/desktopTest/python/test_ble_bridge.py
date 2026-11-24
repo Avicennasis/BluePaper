@@ -1,4 +1,4 @@
-"""Tests for ble_bridge.py. Run: python3 -m unittest discover -s shared/src/desktopTest/python -v
+"""Tests for ble_bridge.py. Run: python3 -B -m unittest discover -s shared/src/desktopTest/python -v
 
 Bleak isn't needed: a stub stands in for it, both in-process and for the subprocess test.
 """
@@ -13,6 +13,9 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+
+# Don't leave a __pycache__ next to ble_bridge.py: resources/ is packaged into the app.
+sys.dont_write_bytecode = True
 
 BRIDGE = Path(__file__).resolve().parents[2] / "desktopMain" / "resources" / "ble_bridge.py"
 FF02 = "0000ff02-0000-1000-8000-00805f9b34fb"

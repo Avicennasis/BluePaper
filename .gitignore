@@ -12,3 +12,6 @@ venv/
 
 # Stargazer context overlays
 .stargazer-*
+
+# Python bytecode (bridge tests)
+__pycache__/
