@@ -60,6 +60,7 @@ git clone https://github.com/avicennasis/BluePaper.git && cd BluePaper
 | B1 | 203 | V2 | 384px |
 | B18 | 203 | V2 | 384px |
 | B21 | 203 | V2 | 384px |
+| YXWL Y813BT (4x6 in shipping labels) | 203 | TSPL (desktop only) | 788 x 1202 dots |
 
 ## Architecture
 
@@ -108,6 +109,13 @@ First run downloads Gradle and dependencies (~500MB). Subsequent runs are fast.
 listed as "D110_M (USB)". On Linux your user needs the `dialout` group. Only printers with a known
 USB chip id are probed (currently the D110_M's `3513:0001`).
 
+**Y813BT (TSPL):** listed over Bluetooth LE as "Y813BT-…_LE" (no pairing needed) and, when plugged
+in, as "Y813BT (USB)". USB printing writes straight to `/dev/usb/lpN`, not through CUPS, so your
+user needs the `lp` group: `sudo usermod -aG lp $USER`, then log in again. Desktop only: Android
+and iOS list Niimbot printers only. The printer can't report paper-out or an open lid, so the app
+can only say a job was *sent*. A 4x6 label takes well under a second over USB and about 30 s over
+Bluetooth. Notes: [docs/hardware/yxwl-y813bt.md](docs/hardware/yxwl-y813bt.md).
+
 Hardware notes, including the D110_M's protocol and RFID behaviour: [docs/hardware/niimbot-d110m.md](docs/hardware/niimbot-d110m.md).
 
 ### Print via Android
@@ -136,8 +144,11 @@ The app requests permissions on first launch with rationale dialogs.
 ### Development Setup
 
 ```bash
-# Run all tests (348 tests)
+# Run all tests
 ./gradlew :shared:desktopTest
+
+# Bluetooth bridge tests (no Bleak needed)
+python3 -B -m unittest discover -s shared/src/desktopTest/python -v
 
 # Run with debug output
 ./gradlew :desktopApp:run --info

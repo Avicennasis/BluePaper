@@ -211,3 +211,13 @@ service UUIDs, or BlueZ properties).
 
 `docs/hardware/yxwl-y813bt.md` (the table above plus probe details), README supported-printer row
 and USB permission note, CHANGELOG entries.
+
+## Outcome on paper (2026-11-24)
+
+Four calibration prints overturned two defaults; details in `docs/hardware/yxwl-y813bt.md`.
+
+- The roll is true 4x6 in, so "4x6 in" is the only size; "4x6 (100x150 mm)" was dropped (untestable).
+- Polarity (invert) and orientation (no `DIRECTION`) were right first time.
+- New: the bitmap sits at (14, 12) with a 788 x 1202 canvas, 1.5 mm inside the label, because the
+  label wanders sideways a few dots between labels and printing starts ~5 rows early.
+- Bluetooth credits work as inferred, but at 20-byte chunks (~28 s per label).

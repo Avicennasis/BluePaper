@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - USB printing: printers on a USB serial port (D110_M: `3513:0001`) are listed as "<MODEL> (USB)" and
   use the same protocol code as Bluetooth (jSerialComm).
 - `docs/hardware/niimbot-d110m.md`: D110_M protocol, connection and RFID findings.
+- YXWL Y813BT 4x6 in shipping-label printer (desktop): designs print as one TSPL bitmap job over
+  Bluetooth LE (credit-paced writes through the Bleak bridge) or straight to `/dev/usb/lpN`
+  (needs the `lp` group). Found from the USB printer's IEEE-1284 id in sysfs; only its LE
+  Bluetooth device is listed. Defaults to darkness 10; the print area is calibrated to sit 1.5 mm
+  inside the label. `docs/hardware/yxwl-y813bt.md` has the findings.
+- Selecting a printer model resets density to that model's default.
 
 ### Fixed
 - Build failed when the default `java` is a JRE: `:shared` and `:androidApp` now pin the JDK 17 toolchain.
