@@ -54,6 +54,19 @@ object DeviceRegistry {
             rotation = 0, isV2 = true, maxWidthPx = V2_MAX_WIDTH,
             labelSizes = sizes(203, 50.0 to 30.0, 50.0 to 15.0, 60.0 to 40.0, 40.0 to 30.0),
         ),
+        // YXWL Y813BT 4x6 shipping-label printer, TSPL over Bluetooth LE or /dev/usb/lp
+        // (docs/superpowers/specs/2026-11-23-y813bt-tspl-design.md). Only 4x6 rolls could be
+        // tested; 100x150 mm is what its own driver sends, and is safe on a true 4x6 in roll.
+        DeviceConfig(
+            model = "y813bt", dpi = 203, maxDensity = 15,
+            rotation = 0, isV2 = false, maxWidthPx = 832,
+            labelSizes = listOf(
+                LabelSize(100.0, 150.0, 203, label = "4x6 (100x150 mm)"),
+                LabelSize(101.6, 152.4, 203, label = "4x6 in"),
+            ),
+            protocol = PrinterProtocol.TSPL,
+            defaultDensity = 10,
+        ),
     ).associateBy { it.model }
 
     fun get(model: String): DeviceConfig? = configs[model.lowercase()]

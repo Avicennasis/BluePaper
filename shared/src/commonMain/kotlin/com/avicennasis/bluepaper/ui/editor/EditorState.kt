@@ -456,9 +456,11 @@ class EditorState(
 
     fun selectModel(modelName: String) {
         val config = DeviceRegistry.get(modelName) ?: return
+        val modelChanged = config.model != _selectedModel.value.model
         _selectedModel.value = config
         _selectedLabelSize.value = config.labelSizes.first()
-        _density.value = _density.value.coerceAtMost(config.maxDensity)
+        // A new model starts at its own default: a D110's 3 prints a Y813BT far too light.
+        _density.value = if (modelChanged) config.defaultDensity else _density.value.coerceAtMost(config.maxDensity)
     }
 
     /** Switch to the model matching a connected printer's name; unknown names keep the current model. */

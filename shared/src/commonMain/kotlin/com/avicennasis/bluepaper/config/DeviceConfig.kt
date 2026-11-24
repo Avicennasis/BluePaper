@@ -12,4 +12,9 @@ data class DeviceConfig(
     val printheadPixels: Int = maxWidthPx,
     /** Print with the protocol-v4 sequence when the printer reports v4+ (NiimBlue's D110M_V4 task). */
     val v4WhenSupported: Boolean = false,
+    val protocol: PrinterProtocol = PrinterProtocol.NIIMBOT,
+    /** Density the editor switches to when this model is selected. */
+    val defaultDensity: Int = 3,
+    /** Media settings for [PrinterProtocol.TSPL] models; unused by Niimbot models. */
+    val tspl: TsplSettings = TsplSettings(),
 )

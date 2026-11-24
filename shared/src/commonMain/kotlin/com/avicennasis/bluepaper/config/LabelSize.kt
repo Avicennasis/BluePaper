@@ -6,6 +6,8 @@ data class LabelSize(
     val dpi: Int,
     /** Cap for [heightPx] — the printhead width when the label is wider than the head. */
     val maxHeightPx: Int = Int.MAX_VALUE,
+    /** Name shown instead of "<w>x<h>mm", e.g. "4x6 in". */
+    val label: String? = null,
 ) {
     val widthPx: Int get() = ((widthMm / 25.4) * dpi).toInt()
 
@@ -14,6 +16,7 @@ data class LabelSize(
 
     val displayName: String
         get() {
+            if (label != null) return label
             val w = if (widthMm == widthMm.toLong().toDouble()) widthMm.toLong().toString() else widthMm.toString()
             val h = if (heightMm == heightMm.toLong().toDouble()) heightMm.toLong().toString() else heightMm.toString()
             return "${w}x${h}mm"
