@@ -58,7 +58,8 @@ object DeviceRegistry {
         // (docs/hardware/yxwl-y813bt.md). Calibration prints on a 4x6 in roll (2026-11-24): the
         // label's left edge wandered between head dots ~4 and ~7 from label to label, its right
         // edge sat at ~811 and its top ~5 rows into the job. So the canvas keeps ~1.5 mm clear of
-        // every edge: 788 x 1202 dots placed at (12, 12), inside the 1214 rows SIZE 152 mm gives.
+        // every edge: 788 x 1202 dots placed at (14, 12), centred between the measured edges and
+        // inside the 1214 rows SIZE 152 mm gives.
         // 4x6 in is the only size: the only roll that could be tested.
         DeviceConfig(
             model = "y813bt", dpi = 203, maxDensity = 15,
@@ -68,7 +69,7 @@ object DeviceRegistry {
             ),
             protocol = PrinterProtocol.TSPL,
             defaultDensity = 10,
-            tspl = TsplSettings(xOffsetDots = 12, yOffsetDots = 12),
+            tspl = TsplSettings(xOffsetDots = 14, yOffsetDots = 12),
         ),
     ).associateBy { it.model }
 

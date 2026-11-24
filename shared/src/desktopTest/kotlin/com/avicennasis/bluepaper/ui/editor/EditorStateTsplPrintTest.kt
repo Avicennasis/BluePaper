@@ -24,7 +24,7 @@ class EditorStateTsplPrintTest {
         assertEquals(1, transport.sentStreams.size)
         val text = transport.sentStreams.single().decodeToString()
         assertTrue(text.startsWith("SIZE 102 mm,152 mm\r\n"), text.take(40))
-        assertTrue("BITMAP 12,12,99,1202,1," in text)
+        assertTrue("BITMAP 14,12,99,1202,1," in text)
         assertTrue("DENSITY 10\r\n" in text)
         assertTrue(text.endsWith("PRINT 1,1\r\n"))
         assertTrue(transport.sentCommands.isEmpty())
