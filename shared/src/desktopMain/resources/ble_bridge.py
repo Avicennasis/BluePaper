@@ -4,8 +4,9 @@ BLE Bridge for BluePaper - uses Bleak for reliable BLE communication.
 Runs as persistent process, reads commands from stdin, writes responses to stdout.
 
 Commands (one per line, JSON):
-  {"cmd": "connect", "address": "XX:XX:XX:XX:XX:XX"}
+  {"cmd": "connect", "address": "XX:XX:XX:XX:XX:XX", "profile": "niimbot" | "tspl"}
   {"cmd": "write", "data": "hex_string", "expect": [reply types], "wait": true}
+  {"cmd": "write_stream", "data": "hex_string"}   (tspl profile: a whole print job)
   {"cmd": "disconnect"}
   {"cmd": "quit"}
 """
@@ -25,6 +26,22 @@ except ImportError:
 # Niimbot characteristic UUID
 CHAR_UUID = "bef8d6c9-9c21-4c9e-b632-bd58c1009f9f"
 
+# TSPL printers (YXWL Y813BT). Service ff00: the job goes to ff02 and ff03 meters it with
+# notices, seen on 2026-11-23: "01 07" and "02 f4 00" right after subscribing, then "01 01"
+# after every ff02 write. Read as credit-based flow control: "01 n" grants n writes and
+# "02 lo hi" is the printer's MTU (244). Inferred from those notices, not documented.
+TSPL_WRITE_CHAR = "0000ff02-0000-1000-8000-00805f9b34fb"
+TSPL_CREDIT_CHAR = "0000ff03-0000-1000-8000-00805f9b34fb"
+TSPL_NOTIFY_CHAR = "0000ff01-0000-1000-8000-00805f9b34fb"
+# Fallback when ff00 is missing: service 18f0's write characteristic, paced small writes.
+TSPL_FALLBACK_CHAR = "00002af1-0000-1000-8000-00805f9b34fb"
+TSPL_FALLBACK_CHUNK = 20
+TSPL_FALLBACK_PACE = 0.005
+CREDIT_TIMEOUT = 5.0
+
+# A 4x6 job is ~120 KB, ~240 KB as hex on one line; asyncio's default line limit is 64 KB.
+STDIN_LIMIT = 8 * 1024 * 1024
+
 # Packet types (the byte after the 0x55 0x55 header) the printer sends on its own,
 # not in reply to a command. 0xD3 "PrinterCheckLine" reports rows printed so far
 # during a page. Taking one as a reply shifts every later reply by one: a D110_M
@@ -35,6 +52,64 @@ PRINT_ERROR_TYPE = 0xDB
 
 client: Optional[BleakClient] = None
 notifications: "asyncio.Queue[bytes]" = asyncio.Queue()
+profile = "niimbot"
+tspl_mode: Optional[str] = None  # "credit" or "paced"
+tspl_payload_limit = 20
+gate: Optional["CreditGate"] = None
+
+
+class CreditGate:
+    """Write credits and MTU from a TSPL printer's ff03 notices."""
+
+    def __init__(self):
+        self.credits = 0
+        self.mtu = 23  # BLE default until the printer says otherwise
+        self._changed = asyncio.Event()
+
+    def on_notice(self, data: bytes):
+        if len(data) >= 2 and data[0] == 0x01:
+            self.credits += data[1]
+            self._changed.set()
+        elif len(data) >= 3 and data[0] == 0x02:
+            self.mtu = data[1] | (data[2] << 8)
+
+    def chunk_size(self, payload_limit: int) -> int:
+        """Bytes per write: the printer's MTU less the 3-byte ATT header, within the link's limit."""
+        return max(20, min(self.mtu - 3, payload_limit))
+
+    async def acquire(self, timeout: float):
+        """Take one credit, waiting up to `timeout` for the printer to grant one."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while self.credits <= 0:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise asyncio.TimeoutError
+            self._changed.clear()
+            await asyncio.wait_for(self._changed.wait(), remaining)
+        self.credits -= 1
+
+
+def split_chunks(data: bytes, size: int) -> list:
+    return [data[i:i + size] for i in range(0, len(data), size)]
+
+
+async def stream_credit(client, gate: CreditGate, data: bytes, payload_limit: int,
+                        credit_timeout: float = CREDIT_TIMEOUT) -> int:
+    """Writes `data` to ff02, one credit per chunk. Raises asyncio.TimeoutError if credits stop."""
+    chunks = split_chunks(data, gate.chunk_size(payload_limit))
+    for chunk in chunks:
+        await gate.acquire(credit_timeout)
+        await client.write_gatt_char(TSPL_WRITE_CHAR, chunk, response=False)
+    return len(chunks)
+
+
+async def stream_paced(client, data: bytes, pace: float = TSPL_FALLBACK_PACE) -> int:
+    chunks = split_chunks(data, TSPL_FALLBACK_CHUNK)
+    for chunk in chunks:
+        await client.write_gatt_char(TSPL_FALLBACK_CHAR, chunk, response=False)
+        await asyncio.sleep(pace)
+    return len(chunks)
 
 
 def notification_handler(sender, data: bytearray):
@@ -115,9 +190,30 @@ async def find_known_device(address: str):
         return None, f"BlueZ lookup failed: {e}"
 
 
-async def do_connect(address: str):
-    global client
+async def start_tspl(client) -> str:
+    """Sets up the TSPL write path; returns the mode, or raises if the printer has none."""
+    global gate, tspl_mode, tspl_payload_limit
+    write_char = client.services.get_characteristic(TSPL_WRITE_CHAR)
+    if write_char is not None and client.services.get_characteristic(TSPL_CREDIT_CHAR) is not None:
+        # The gate must exist before subscribing: the first credits arrive right away.
+        gate = CreditGate()
+        await client.start_notify(TSPL_CREDIT_CHAR, lambda _s, d: gate.on_notice(bytes(d)))
+        if client.services.get_characteristic(TSPL_NOTIFY_CHAR) is not None:
+            await client.start_notify(TSPL_NOTIFY_CHAR, lambda _s, _d: None)
+        # Not client.mtu_size: on BlueZ it says 23 and warns on stderr, which is our stdout.
+        tspl_payload_limit = write_char.max_write_without_response_size
+        tspl_mode = "credit"
+    elif client.services.get_characteristic(TSPL_FALLBACK_CHAR) is not None:
+        tspl_mode = "paced"
+    else:
+        raise RuntimeError("printer has no TSPL write characteristic")
+    return tspl_mode
+
+
+async def do_connect(address: str, requested_profile: str = "niimbot"):
+    global client, profile, tspl_mode, gate
     lookup_error = None
+    profile, tspl_mode, gate = requested_profile, None, None
     try:
         if client:
             try:
@@ -127,8 +223,12 @@ async def do_connect(address: str):
         known, lookup_error = await find_known_device(address)
         client = BleakClient(known or address)
         await client.connect(timeout=10.0)
-        await client.start_notify(CHAR_UUID, notification_handler)
-        respond({"connected": True, "address": address, "via": "bluez-object" if known else "scan"})
+        reply = {"connected": True, "address": address, "via": "bluez-object" if known else "scan"}
+        if profile == "tspl":
+            reply.update(profile="tspl", mode=await start_tspl(client))
+        else:
+            await client.start_notify(CHAR_UUID, notification_handler)
+        respond(reply)
     except Exception as e:
         message = str(e) or type(e).__name__
         if lookup_error:
@@ -165,6 +265,26 @@ async def do_write(hex_data: str, wait_response: bool = True, expect=None):
         respond({"error": str(e)})
 
 
+async def do_write_stream(hex_data: str):
+    if not client or not client.is_connected:
+        respond({"error": "not connected"})
+        return
+    if profile != "tspl":
+        respond({"error": "not a TSPL connection"})
+        return
+    try:
+        data = bytes.fromhex(hex_data)
+        if tspl_mode == "credit":
+            count = await stream_credit(client, gate, data, tspl_payload_limit)
+        else:
+            count = await stream_paced(client, data)
+        respond({"ok": True, "bytes": len(data), "chunks": count})
+    except asyncio.TimeoutError:
+        respond({"error": f"The printer stopped accepting data (no flow-control credit in {CREDIT_TIMEOUT:g} s)."})
+    except Exception as e:
+        respond({"error": str(e) or type(e).__name__})
+
+
 async def do_disconnect():
     global client
     if client:
@@ -190,7 +310,7 @@ async def process_command(line: str):
         if not address:
             respond({"error": "address required"})
         else:
-            await do_connect(address)
+            await do_connect(address, cmd.get("profile", "niimbot"))
     elif action == "write":
         data = cmd.get("data")
         if not data:
@@ -199,6 +319,12 @@ async def process_command(line: str):
             wait = cmd.get("wait", True)
             expect = set(cmd["expect"]) if cmd.get("expect") else None
             await do_write(data, wait_response=wait, expect=expect)
+    elif action == "write_stream":
+        data = cmd.get("data")
+        if not data:
+            respond({"error": "data required"})
+        else:
+            await do_write_stream(data)
     elif action == "disconnect":
         await do_disconnect()
     elif action == "quit":
@@ -216,7 +342,7 @@ async def main():
     respond({"ready": True})
 
     loop = asyncio.get_event_loop()
-    reader = asyncio.StreamReader()
+    reader = asyncio.StreamReader(limit=STDIN_LIMIT)
     protocol = asyncio.StreamReaderProtocol(reader)
     await loop.connect_read_pipe(lambda: protocol, sys.stdin)
 
