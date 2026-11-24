@@ -55,19 +55,20 @@ object DeviceRegistry {
             labelSizes = sizes(203, 50.0 to 30.0, 50.0 to 15.0, 60.0 to 40.0, 40.0 to 30.0),
         ),
         // YXWL Y813BT 4x6 shipping-label printer, TSPL over Bluetooth LE or /dev/usb/lp
-        // (docs/hardware/yxwl-y813bt.md). Calibration prints on a 4x6 in roll (2026-11-24) put
-        // the label at head dots 4-811 and its top edge ~5 rows into the job, so the canvas is
-        // 808 x 1202 dots placed at (4, 12): ~1 mm clear at top and bottom, and inside the
-        // 1214 rows SIZE 152 mm gives. 4x6 in is the only size: the only roll that could be tested.
+        // (docs/hardware/yxwl-y813bt.md). Calibration prints on a 4x6 in roll (2026-11-24): the
+        // label's left edge wandered between head dots ~4 and ~7 from label to label, its right
+        // edge sat at ~811 and its top ~5 rows into the job. So the canvas keeps ~1.5 mm clear of
+        // every edge: 788 x 1202 dots placed at (12, 12), inside the 1214 rows SIZE 152 mm gives.
+        // 4x6 in is the only size: the only roll that could be tested.
         DeviceConfig(
             model = "y813bt", dpi = 203, maxDensity = 15,
             rotation = 0, isV2 = false, maxWidthPx = 832,
             labelSizes = listOf(
-                LabelSize(101.6, 152.4, 203, maxHeightPx = 1202, label = "4x6 in", maxWidthPx = 808),
+                LabelSize(101.6, 152.4, 203, maxHeightPx = 1202, label = "4x6 in", maxWidthPx = 788),
             ),
             protocol = PrinterProtocol.TSPL,
             defaultDensity = 10,
-            tspl = TsplSettings(xOffsetDots = 4, yOffsetDots = 12),
+            tspl = TsplSettings(xOffsetDots = 12, yOffsetDots = 12),
         ),
     ).associateBy { it.model }
 
