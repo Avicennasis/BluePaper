@@ -5,10 +5,11 @@ import com.avicennasis.bluepaper.protocol.NiimbotPacket
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Routes each device to Bluetooth or USB serial; everything above the transport is shared. */
+/** Routes each device to Bluetooth, USB serial or a USB printer device; everything above the transport is shared. */
 class DesktopTransport(
     private val bluetooth: BleTransport,
     private val usb: BleTransport,
+    private val usbPrinter: BleTransport,
 ) : BleTransport {
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
@@ -17,7 +18,11 @@ class DesktopTransport(
     private var active: BleTransport? = null
 
     override suspend fun connect(device: ScannedDevice) {
-        val target = if (device.transport == DeviceTransport.USB) usb else bluetooth
+        val target = when (device.transport) {
+            DeviceTransport.BLUETOOTH -> bluetooth
+            DeviceTransport.USB -> usb
+            DeviceTransport.USB_PRINTER -> usbPrinter
+        }
         active?.takeIf { it !== target }?.disconnect()
         active = null
         _connectionState.value = ConnectionState.CONNECTING
@@ -46,4 +51,7 @@ class DesktopTransport(
 
     override suspend fun writeRaw(packet: NiimbotPacket) =
         (active ?: throw PrinterNotConnectedException()).writeRaw(packet)
+
+    override suspend fun writeStream(data: ByteArray) =
+        (active ?: throw PrinterNotConnectedException()).writeStream(data)
 }

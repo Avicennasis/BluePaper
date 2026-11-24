@@ -14,12 +14,14 @@ private class RecordingTransport(val name: String) : BleTransport {
     override suspend fun disconnect() { calls += "disconnect"; connectionState.value = ConnectionState.DISCONNECTED }
     override suspend fun sendCommand(packet: NiimbotPacket, timeoutMs: Long): NiimbotPacket { calls += "send"; return packet }
     override suspend fun writeRaw(packet: NiimbotPacket) { calls += "raw" }
+    override suspend fun writeStream(data: ByteArray) { calls += "stream" }
 }
 
 class DesktopTransportTest {
     private val ble = RecordingTransport("ble")
     private val usb = RecordingTransport("usb")
-    private val transport = DesktopTransport(bluetooth = ble, usb = usb)
+    private val usbPrinter = RecordingTransport("usbPrinter")
+    private val transport = DesktopTransport(bluetooth = ble, usb = usb, usbPrinter = usbPrinter)
     private fun device(t: DeviceTransport) = ScannedDevice("D110_M", "x", 0, emptyList(), transport = t)
 
     @Test
@@ -40,5 +42,21 @@ class DesktopTransportTest {
         assertEquals(listOf("connect", "raw"), ble.calls)
         transport.disconnect()
         assertEquals(ConnectionState.DISCONNECTED, transport.connectionState.value)
+    }
+
+    @Test
+    fun `usb printer devices go to the usb printer transport`() = runBlocking {
+        transport.connect(device(DeviceTransport.USB_PRINTER))
+        transport.writeStream(byteArrayOf(1, 2, 3))
+        assertEquals(listOf("connect", "stream"), usbPrinter.calls)
+        assertEquals(emptyList(), usb.calls)
+        assertEquals(emptyList(), ble.calls)
+    }
+
+    @Test
+    fun `writeStream goes to the active bluetooth transport`() = runBlocking {
+        transport.connect(device(DeviceTransport.BLUETOOTH))
+        transport.writeStream(byteArrayOf(1))
+        assertEquals(listOf("connect", "stream"), ble.calls)
     }
 }

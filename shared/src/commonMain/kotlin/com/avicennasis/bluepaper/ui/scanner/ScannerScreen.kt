@@ -105,7 +105,7 @@ fun ScannerScreen(
                                 Text(device.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     when {
-                                        device.transport == DeviceTransport.USB -> "${device.address} · USB"
+                                        device.transport == DeviceTransport.USB || device.transport == DeviceTransport.USB_PRINTER -> "${device.address} · USB"
                                         device.paired -> "${device.address} · Paired"
                                         else -> device.address
                                     },

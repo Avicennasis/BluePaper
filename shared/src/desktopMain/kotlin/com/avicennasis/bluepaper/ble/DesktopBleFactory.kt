@@ -4,6 +4,7 @@ import com.avicennasis.bluepaper.ble.bluez.BleakBleTransport
 import com.avicennasis.bluepaper.ble.bluez.BlueZBleScanner
 import com.avicennasis.bluepaper.ble.serial.SerialTransport
 import com.avicennasis.bluepaper.ble.serial.UsbPrinterFinder
+import com.avicennasis.bluepaper.ble.usblp.UsbLpTransport
 import com.avicennasis.bluepaper.protocol.NiimbotPacket
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,7 @@ object DesktopBleFactory {
         DesktopTransport(
             bluetooth = if (isLinux) BleakBleTransport() else StubBleTransport(),
             usb = SerialTransport(),
+            usbPrinter = UsbLpTransport(),
         )
 }
 
