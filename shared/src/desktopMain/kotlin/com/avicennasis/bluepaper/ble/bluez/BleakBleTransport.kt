@@ -3,6 +3,8 @@ package com.avicennasis.bluepaper.ble.bluez
 import com.avicennasis.bluepaper.ble.BleTransport
 import com.avicennasis.bluepaper.ble.ConnectionState
 import com.avicennasis.bluepaper.ble.ScannedDevice
+import com.avicennasis.bluepaper.config.DeviceRegistry
+import com.avicennasis.bluepaper.config.PrinterProtocol
 import com.avicennasis.bluepaper.printer.PrinterException
 import com.avicennasis.bluepaper.printer.PrinterNotConnectedException
 import com.avicennasis.bluepaper.printer.PrinterTimeoutException
@@ -19,6 +21,32 @@ import kotlinx.serialization.json.*
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
+
+/** The bridge profile for a printer: "tspl" for TSPL models, else "niimbot". */
+internal fun bridgeProfile(deviceName: String): String {
+    val protocol = DeviceRegistry.modelForName(deviceName)?.let(DeviceRegistry::get)?.protocol
+    return if (protocol == PrinterProtocol.TSPL) "tspl" else "niimbot"
+}
+
+/** A command as logged: a write_stream carries a whole print job, so log its size instead. */
+internal fun describeForLog(cmd: JsonObject): String {
+    if (cmd["cmd"]?.jsonPrimitive?.content != "write_stream") return cmd.toString()
+    val bytes = (cmd["data"]?.jsonPrimitive?.content?.length ?: 0) / 2
+    return """{"cmd":"write_stream","bytes":$bytes}"""
+}
+
+private val HEX_DIGITS = "0123456789abcdef".toCharArray()
+
+/** Lower-case hex; a lookup table because `"%02x".format` per byte is slow on a 120 KB job. */
+internal fun ByteArray.toHex(): String {
+    val out = CharArray(size * 2)
+    for (i in indices) {
+        val v = this[i].toInt() and 0xFF
+        out[i * 2] = HEX_DIGITS[v ushr 4]
+        out[i * 2 + 1] = HEX_DIGITS[v and 0x0F]
+    }
+    return String(out)
+}
 
 /**
  * BLE transport using Python Bleak via persistent subprocess.
@@ -88,7 +116,7 @@ class BleakBleTransport : BleTransport {
         val (w, r) = ensureProcess()
 
         val cmdStr = cmd.toString()
-        println("[BleakBleTransport] Sending: $cmdStr")
+        println("[BleakBleTransport] Sending: ${describeForLog(cmd)}")
         w.write(cmdStr)
         w.newLine()
         w.flush()
@@ -111,6 +139,7 @@ class BleakBleTransport : BleTransport {
             val cmd = buildJsonObject {
                 put("cmd", "connect")
                 put("address", device.address)
+                put("profile", bridgeProfile(device.name))
             }
 
             val result = commandMutex.withLock { sendCommand(cmd) }
@@ -159,7 +188,7 @@ class BleakBleTransport : BleTransport {
 
     override suspend fun sendCommand(packet: NiimbotPacket, timeoutMs: Long): NiimbotPacket {
         val data = packet.toBytes()
-        val hexData = data.joinToString("") { "%02x".format(it) }
+        val hexData = data.toHex()
         println("[BleakBleTransport] sendCommand: type=0x${packet.type.toString(16)}, data=$hexData")
 
         val expected = ResponseCodes.expectedReplies(packet)
@@ -199,7 +228,7 @@ class BleakBleTransport : BleTransport {
 
     override suspend fun writeRaw(packet: NiimbotPacket) {
         val data = packet.toBytes()
-        val hexData = data.joinToString("") { "%02x".format(it) }
+        val hexData = data.toHex()
 
         val cmd = buildJsonObject {
             put("cmd", "write")
@@ -208,5 +237,16 @@ class BleakBleTransport : BleTransport {
         }
 
         commandMutex.withLock { sendCommand(cmd) }
+    }
+
+    override suspend fun writeStream(data: ByteArray) {
+        val cmd = buildJsonObject {
+            put("cmd", "write_stream")
+            put("data", data.toHex())
+        }
+        val result = commandMutex.withLock { sendCommand(cmd) }
+        val error = result["error"]?.jsonPrimitive?.content ?: return
+        if (error == "not connected") throw PrinterNotConnectedException()
+        throw PrinterException(error)
     }
 }
