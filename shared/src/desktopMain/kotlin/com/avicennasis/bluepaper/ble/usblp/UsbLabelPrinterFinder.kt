@@ -24,17 +24,7 @@ class UsbLabelPrinterFinder(
     fun find(): List<ScannedDevice> {
         if (!usbmiscDir.isDirectory()) return emptyList()
         return usbmiscDir.listDirectoryEntries("lp*").sortedBy { it.name }.mapNotNull { entry ->
-            val idFile = entry.resolve("device").resolve("ieee1284_id")
-            val id = try {
-                idFile.readText()
-            } catch (e: Exception) {
-                println("[UsbLabelPrinterFinder] ${entry.name}: no device id (${e.message})")
-                return@mapNotNull null
-            }
-            val fields = parseIeee1284(id)
-            val model = fields["MODEL"] ?: fields["MDL"] ?: return@mapNotNull null
-            val config = DeviceRegistry.modelForName(model)?.let(DeviceRegistry::get)
-            if (config?.protocol != PrinterProtocol.TSPL) return@mapNotNull null
+            val model = labelPrinterModel(entry.name) ?: return@mapNotNull null
             ScannedDevice(
                 name = "$model (USB)",
                 address = devDir.resolve(entry.name).toString(),
@@ -43,6 +33,26 @@ class UsbLabelPrinterFinder(
                 transport = DeviceTransport.USB_PRINTER,
             )
         }
+    }
+
+    /**
+     * True if [device] (e.g. /dev/usb/lp2) is still a known TSPL label printer. Checked again just
+     * before connecting: after a replug the same lpN can belong to a different printer.
+     */
+    fun isLabelPrinter(device: Path): Boolean = labelPrinterModel(device.name) != null
+
+    /** The TSPL model the printer behind usbmisc entry [lpName] reports, or null. */
+    private fun labelPrinterModel(lpName: String): String? {
+        val id = try {
+            usbmiscDir.resolve(lpName).resolve("device").resolve("ieee1284_id").readText()
+        } catch (e: Exception) {
+            println("[UsbLabelPrinterFinder] $lpName: no device id (${e.message})")
+            return null
+        }
+        val fields = parseIeee1284(id)
+        val model = fields["MODEL"] ?: fields["MDL"] ?: return null
+        val config = DeviceRegistry.modelForName(model)?.let(DeviceRegistry::get)
+        return model.takeIf { config?.protocol == PrinterProtocol.TSPL }
     }
 
     companion object {

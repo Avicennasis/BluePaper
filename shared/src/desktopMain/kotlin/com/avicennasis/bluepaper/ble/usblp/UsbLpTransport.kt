@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
 import java.nio.channels.WritableByteChannel
 import java.nio.file.AccessDeniedException
@@ -34,6 +35,8 @@ import java.nio.file.StandardOpenOption
 class UsbLpTransport(
     private val openChannel: (Path) -> WritableByteChannel = { FileChannel.open(it, StandardOpenOption.WRITE) },
     private val writeTimeoutMs: Long = 60_000,
+    /** Identity check right before opening; see [UsbLabelPrinterFinder.isLabelPrinter]. */
+    private val isLabelPrinter: (Path) -> Boolean = UsbLabelPrinterFinder()::isLabelPrinter,
 ) : BleTransport {
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
@@ -45,6 +48,13 @@ class UsbLpTransport(
         disconnect()
         _connectionState.value = ConnectionState.CONNECTING
         val path = Path.of(device.address)
+        // Never write to a device that isn't (or is no longer) a recognised label printer.
+        if (!withContext(Dispatchers.IO) { isLabelPrinter(path) }) {
+            _connectionState.value = ConnectionState.DISCONNECTED
+            throw PrinterNotConnectedException(
+                "No label printer at $path any more. Is it plugged in and switched on? Then look for printers again.",
+            )
+        }
         try {
             // WRITE without CREATE: a missing device node must never turn into a regular file.
             channel = withContext(Dispatchers.IO) { openChannel(path) }
@@ -74,11 +84,17 @@ class UsbLpTransport(
         try {
             withTimeout(writeTimeoutMs) {
                 runInterruptible(Dispatchers.IO) {
-                    var offset = 0
-                    while (offset < data.size) {
-                        val buffer = ByteBuffer.wrap(data, offset, minOf(CHUNK_BYTES, data.size - offset))
-                        while (buffer.hasRemaining()) out.write(buffer)
-                        offset = buffer.position()
+                    try {
+                        var offset = 0
+                        while (offset < data.size) {
+                            val buffer = ByteBuffer.wrap(data, offset, minOf(CHUNK_BYTES, data.size - offset))
+                            while (buffer.hasRemaining()) out.write(buffer)
+                            offset = buffer.position()
+                        }
+                    } catch (e: ClosedByInterruptException) {
+                        // The timeout interrupted a blocked write. This is an IOException, so
+                        // without this it would be reported as a disconnect.
+                        throw InterruptedException("write interrupted")
                     }
                 }
             }

@@ -53,6 +53,16 @@ class UsbLabelPrinterFinderTest {
     }
 
     @Test
+    fun `identity check at connect time`() {
+        lp("lp0", "MFG:HP;MDL:LaserJet 1020;")
+        lp("lp2", y813btId)
+        val finder = UsbLabelPrinterFinder(usbmisc, dev)
+        assertEquals(true, finder.isLabelPrinter(dev.resolve("lp2")))
+        assertEquals(false, finder.isLabelPrinter(dev.resolve("lp0")))
+        assertEquals(false, finder.isLabelPrinter(dev.resolve("lp7")))
+    }
+
+    @Test
     fun `MDL key is accepted`() {
         lp("lp0", "MFG:YXWL;MDL:Y813BT;")
         assertEquals(listOf("Y813BT (USB)"), UsbLabelPrinterFinder(usbmisc, dev).find().map { it.name })
