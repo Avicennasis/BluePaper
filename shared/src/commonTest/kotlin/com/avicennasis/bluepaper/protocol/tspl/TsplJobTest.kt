@@ -46,6 +46,12 @@ class TsplJobTest {
     }
 
     @Test
+    fun `bitmap is placed at the printer offset`() {
+        val job = TsplJob.build(listOf(byteArrayOf(0)), label, 10, 1, TsplSettings(xOffsetDots = 4, yOffsetDots = 5))
+        assertTrue("CLS\r\nBITMAP 4,5,1,1,1," in ascii(job))
+    }
+
+    @Test
     fun `full 100x150 label size`() {
         val job = TsplJob.build(List(1198) { ByteArray(100) }, label, 10, 1, TsplSettings())
         val header = "SIZE 100 mm,150 mm\r\nGAP 3 mm,0 mm\r\nREFERENCE 0,0\r\nDENSITY 10\r\nSPEED 4\r\nCLS\r\n" +

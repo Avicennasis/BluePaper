@@ -5,40 +5,41 @@ import com.avicennasis.bluepaper.ble.DeviceTransport
 import com.avicennasis.bluepaper.ble.ScannedDevice
 import com.avicennasis.bluepaper.ble.bluez.BleakBleTransport
 import com.avicennasis.bluepaper.ble.usblp.UsbLpTransport
-import com.avicennasis.bluepaper.config.LabelSize
-import com.avicennasis.bluepaper.config.TsplSettings
+import com.avicennasis.bluepaper.config.DeviceRegistry
 import com.avicennasis.bluepaper.image.MonochromeEncoder
 import com.avicennasis.bluepaper.protocol.tspl.TsplJob
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
 /**
- * Prints a calibration label on a real Y813BT. Skipped unless BLUEPAPER_LIVE_PRINT is "usb" or
- * "ble" (address from BLUEPAPER_LIVE_ADDRESS). Run, for USB, from a shell that has the lp group:
+ * Prints a calibration label on a real Y813BT with the app's own size and offsets. Skipped unless
+ * BLUEPAPER_LIVE_PRINT is "usb" or "ble" (address from BLUEPAPER_LIVE_ADDRESS). For USB, run from
+ * a shell that has the lp group:
  *   sg lp -c "BLUEPAPER_LIVE_PRINT=usb ./gradlew :shared:desktopTest --tests '*LivePrintTest*' --rerun --no-daemon"
  *
- * Reading the label: a 4-dot frame marks the 100 mm x 150 mm box; a bar at dots 808-811 marks the
- * 4 in edge (does the head reach it, is there paper under it?); a solid square sits at the
- * top-left (mirroring); a triangle points at the top (orientation). Black on white means the
- * bitmap polarity is right; a negative means drop the inversion in TsplJob.
+ * Reading the label: a 4-dot frame runs around the edge of the canvas, so all four sides should
+ * print, just inside the label's edges. A solid square sits top-left (mirroring) and a triangle
+ * points at the top (orientation). Black on white means the bitmap polarity is right.
  */
 class LivePrintTest {
 
-    private val width = 812 // 4 in at 203 dpi
-    private val height = 1198 // 150 mm
+    private val config = DeviceRegistry.get("y813bt")!!
+    private val size = config.labelSizes.first()
 
     private fun pattern(): List<ByteArray> {
+        val width = size.widthPx
+        val height = size.heightPx
         val black = 0xFF000000.toInt()
         val pixels = IntArray(width * height) { -1 }
         fun dot(x: Int, y: Int) { pixels[y * width + x] = black }
-        for (y in 0 until height) for (x in 0..798) {
-            if (x < 4 || x > 794 || y < 4 || y >= height - 4) dot(x, y) // 100x150 mm frame
+        for (y in 0 until height) for (x in 0 until width) {
+            if (x < 4 || x >= width - 4 || y < 4 || y >= height - 4) dot(x, y) // frame
         }
-        for (y in 0 until 400) for (x in 808..811) dot(x, y) // 4 in edge
-        for (y in 8..127) for (x in 8..127) dot(x, y) // top-left square
+        for (y in 12..131) for (x in 12..131) dot(x, y) // top-left square
+        val mid = width / 2
         for (y in 150..350) { // triangle pointing up
             val half = (y - 150) / 2
-            for (x in 399 - half..399 + half) dot(x, y)
+            for (x in mid - half..mid + half) dot(x, y)
         }
         return MonochromeEncoder.encode(pixels, width, height)
     }
@@ -56,12 +57,12 @@ class LivePrintTest {
             )
             else -> error("BLUEPAPER_LIVE_PRINT must be usb or ble, was $mode")
         }
-        // 4 in wide so the 4 in bar fits; 150 mm tall so it never runs past a 100x150 mm label.
-        val job = TsplJob.build(pattern(), LabelSize(101.6, 150.0, 203), density = 10, quantity = 1, TsplSettings())
+        val job = TsplJob.build(pattern(), size, config.defaultDensity, quantity = 1, config.tspl)
         transport.connect(device)
         try {
+            val started = System.currentTimeMillis()
             transport.writeStream(job)
-            println("LIVE PRINT SENT via $mode: ${job.size} bytes")
+            println("LIVE PRINT SENT via $mode: ${job.size} bytes in ${System.currentTimeMillis() - started} ms")
         } finally {
             transport.disconnect()
         }

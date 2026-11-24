@@ -19,15 +19,17 @@ class DeviceRegistryY813btTest {
         assertEquals(0, c.rotation)
         assertEquals(15, c.maxDensity)
         assertEquals(10, c.defaultDensity)
-        assertEquals(TsplSettings(gapMm = 3, speed = 4), c.tspl)
+        assertEquals(TsplSettings(gapMm = 3, speed = 4, xOffsetDots = 4, yOffsetDots = 5), c.tspl)
     }
 
     @Test
-    fun `y813bt sizes are the two 4x6 variants, 100x150 first`() {
+    fun `y813bt prints 4x6 in labels within the measured printable area`() {
+        // Calibration print 2026-11-24 on the owner's roll: the left 4 dots fell off the label
+        // and printing began ~5 rows before it, so the canvas is 808 x 1208 placed at (4, 5).
         val s = DeviceRegistry.get("y813bt")!!.labelSizes
-        assertEquals(listOf("4x6 (100x150 mm)", "4x6 in"), s.map { it.displayName })
-        assertEquals(799 to 1198, s[0].widthPx to s[0].heightPx)
-        assertEquals(812 to 1218, s[1].widthPx to s[1].heightPx)
+        assertEquals(listOf("4x6 in"), s.map { it.displayName })
+        assertEquals(101.6 to 152.4, s[0].widthMm to s[0].heightMm)
+        assertEquals(808 to 1208, s[0].widthPx to s[0].heightPx)
     }
 
     @Test

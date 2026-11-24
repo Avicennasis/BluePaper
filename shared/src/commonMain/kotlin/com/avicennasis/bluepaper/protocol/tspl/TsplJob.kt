@@ -36,7 +36,7 @@ object TsplJob {
             line("DENSITY ${density.coerceIn(0, MAX_DENSITY)}")
             line("SPEED ${settings.speed}")
             line("CLS")
-            append("BITMAP 0,0,$bytesPerRow,${rows.size},1,")
+            append("BITMAP ${settings.xOffsetDots},${settings.yOffsetDots},$bytesPerRow,${rows.size},1,")
         }.encodeToByteArray()
         val trailer = "\r\nPRINT 1,$quantity\r\n".encodeToByteArray()
 

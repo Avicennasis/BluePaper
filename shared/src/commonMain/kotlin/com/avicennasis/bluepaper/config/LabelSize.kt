@@ -8,8 +8,10 @@ data class LabelSize(
     val maxHeightPx: Int = Int.MAX_VALUE,
     /** Name shown instead of "<w>x<h>mm", e.g. "4x6 in". */
     val label: String? = null,
+    /** Cap for [widthPx] — the part of the label a printer can reach. */
+    val maxWidthPx: Int = Int.MAX_VALUE,
 ) {
-    val widthPx: Int get() = ((widthMm / 25.4) * dpi).toInt()
+    val widthPx: Int get() = minOf(((widthMm / 25.4) * dpi).toInt(), maxWidthPx)
 
     /** Printable size across the printhead (D-series print rotated, so height runs across the head). */
     val heightPx: Int get() = minOf(((heightMm / 25.4) * dpi).toInt(), maxHeightPx)

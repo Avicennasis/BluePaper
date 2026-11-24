@@ -15,4 +15,7 @@ data class TsplSettings(
     val gapMm: Int = 3,
     /** Print speed (TSPL `SPEED`), in inches per second. */
     val speed: Int = 4,
+    /** Where the bitmap starts, in dots from the printer's origin: lines it up with the label. */
+    val xOffsetDots: Int = 0,
+    val yOffsetDots: Int = 0,
 )

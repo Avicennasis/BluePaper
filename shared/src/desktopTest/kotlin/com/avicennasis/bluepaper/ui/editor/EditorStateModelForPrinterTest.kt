@@ -30,7 +30,7 @@ class EditorStateModelForPrinterTest {
         state.selectModelForPrinter("Y813BT-3456_LE")
         assertEquals("y813bt", state.selectedModel.value.model)
         assertEquals(10, state.density.value)
-        assertEquals("4x6 (100x150 mm)", state.selectedLabelSize.value.displayName)
+        assertEquals("4x6 in", state.selectedLabelSize.value.displayName)
     }
 
     @Test

@@ -41,4 +41,12 @@ class LabelSizeTest {
         assertEquals(96, size.heightPx)
         assertEquals("30x15mm", size.displayName)
     }
+
+    @Test
+    fun printableWidthIsCapped() {
+        // A 4 in label whose left 4 dots fall off the paper: the canvas is the printable part.
+        val size = LabelSize(widthMm = 101.6, heightMm = 152.4, dpi = 203, maxWidthPx = 808)
+        assertEquals(808, size.widthPx)
+        assertEquals(1218, size.heightPx)
+    }
 }
