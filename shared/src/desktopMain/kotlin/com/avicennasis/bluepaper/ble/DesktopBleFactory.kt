@@ -4,6 +4,7 @@ import com.avicennasis.bluepaper.ble.bluez.BleakBleTransport
 import com.avicennasis.bluepaper.ble.bluez.BlueZBleScanner
 import com.avicennasis.bluepaper.ble.serial.SerialTransport
 import com.avicennasis.bluepaper.ble.serial.UsbPrinterFinder
+import com.avicennasis.bluepaper.ble.usblp.UsbLabelPrinterFinder
 import com.avicennasis.bluepaper.ble.usblp.UsbLpTransport
 import com.avicennasis.bluepaper.protocol.NiimbotPacket
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ object DesktopBleFactory {
         DesktopScanner(
             bluetooth = if (isLinux) BlueZBleScanner() else StubBleScanner(),
             usb = UsbPrinterFinder(),
+            labelPrinters = UsbLabelPrinterFinder()::find,
         )
 
     fun createTransport(): BleTransport =
