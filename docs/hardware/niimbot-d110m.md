@@ -304,17 +304,16 @@ Decrypted region (offsets into the 120-byte plaintext):
 | `0x74` | 4 | CRC32 of `0x08..0x73` |
 
 The count and its local CRC sit in block 0 (plaintext `0x00..0x07`), so a reset rewrites pages
-5–6 only (block 14's `0x74` CRC does not cover the count). The `0x08` UUID binds the plaintext
-to the physical chip, so a dump only moves to another chip if you re-encrypt for that chip's UID
-(or emulate it); re-encrypting for the *same* tag needs the TEA key.
+5–6 only (block 14's `0x74` CRC does not cover the count). The `0x08` UUID embeds the chip's
+UID, so the plaintext appears tied to the chip it was read from (unverified). Re-encrypting
+pages 5–34 for the *same* tag needs the TEA key.
 
-Status (2026-11-21): the TEA key is **not** in the D110_M 4.30 app image, and it was
-deliberately removed from the public discussion, so no fresh count block could be computed
-offline. The public dumps are other models, so they can't confirm a D110_M-specific key. The
-printer's own OTA also refuses third-party images — it enforces a whitelist of official
-firmware CRC-32 values (checked at the `0x91` step before any bytes are sent). A reader that can
-`PWD_AUTH` and read pages 5–34 (ACR122U/PN532, Proxmark, Flipper) is needed to read a tag's
-ciphertext; with a same-model plaintext/ciphertext pair the key can then be recovered.
+Status (2026-11-21; corrected 2026-11-29 after maintainer review): the TEA key is located near
+the end of the firmware image, and the printer's firmware check is not a CRC-32 whitelist — it
+refuses a flash when the CRC in the firmware header is invalid, or when the header's version is
+lower than the current firmware. Both points come from MultiMote, niimblue's author
+([review comment](https://github.com/Avicennasis/BluePaper/pull/99#issuecomment-7237296415) ·
+[NiimBlue firmware page](https://printers.niim.blue/firmware/)).
 
 Sources:
 - Tag dumps (NTAG213, Proxmark/Flipper): https://github.com/ywaf/niimbot_tag_dumps
