@@ -5,11 +5,11 @@
   ],
   "packageRules": [
     {
-      "description": "Hold Kotlin below 2.4.20: CodeQL extractor fails on >=2.4.20 (CI red 2026-09-09, revert 2b0ef20). Re-apply 2.4.20+ when the CodeQL actions build supports it, then delete this rule.",
-      "matchSourceUrlPrefixes": [
-        "https://github.com/JetBrains/kotlin"
+      "description": "Hold Kotlin below 2.5.0: the CodeQL java-kotlin extractor rejects 2.5.0 ('CodeQL currently supports versions below 2.4.30', PR #102, 2026-12-03). Lift when the CodeQL action supports Kotlin 2.5, then delete this rule. Matched by package name because the Gradle plugin IDs carry no source URL, so the old matchSourceUrlPrefixes rule never applied.",
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin[.:]/"
       ],
-      "allowedVersions": "<2.4.20"
+      "allowedVersions": "<2.5.0"
     }
   ]
 }
