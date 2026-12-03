@@ -70,9 +70,15 @@ kotlin {
 android {
     namespace = "com.avicennasis.bluepaper.shared"
     // androidx.core 1.19.0 (forced below for the security bump in 62e2db5)
-    // requires callers to compile against API 37+. targetSdk stays at 36
-    // deliberately — that is a runtime-behaviour choice, not a build one.
-    compileSdk = 37
+    // requires callers to compile against API 37+, and Compose 1.13.0's
+    // androidx.compose artifacts require 37.1+ (AAR metadata check), so we
+    // compile against 37.2. targetSdk stays at 36 deliberately — that is a
+    // runtime-behaviour choice, not a build one.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         minSdk = 26
