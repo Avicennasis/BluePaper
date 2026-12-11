@@ -57,7 +57,7 @@ configurations.all {
             "io.netty:netty-common:4.2.22.Final",
             "io.netty:netty-handler:4.2.22.Final",
             "io.netty:netty-handler-proxy:4.2.22.Final",
-            "com.google.protobuf:protobuf-java:4.36.2",
+            "com.google.protobuf:protobuf-java:4.37.0",
             "org.bouncycastle:bcprov-jdk18on:1.87",
             "org.bouncycastle:bcpkix-jdk18on:1.87",
             "org.bitbucket.b_c:jose4j:0.9.7",
