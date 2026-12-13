@@ -10,6 +10,8 @@ buildscript {
             "org.bouncycastle:bcprov-jdk18on:1.87",
             "org.bouncycastle:bcpkix-jdk18on:1.87",
             "org.bouncycastle:bcutil-jdk18on:1.87",
+            // GHSA-xxph-c9ww-hj94: Guava deserialization memory allocation (fixed 33.7.2)
+            "com.google.guava:guava:33.7.2-jre",
         )
     }
 }
@@ -42,6 +44,10 @@ subprojects {
             }
             if (requested.group == "org.apache.httpcomponents" && requested.name == "httpclient") {
                 useVersion("4.5.13")
+            }
+            // GHSA-xxph-c9ww-hj94: Guava deserialization memory allocation (fixed 33.7.2)
+            if (requested.group == "com.google.guava" && requested.name == "guava") {
+                useVersion("33.7.2-jre")
             }
             if (requested.group == "io.opentelemetry" && requested.name == "opentelemetry-api") {
                 useVersion("1.62.0")
