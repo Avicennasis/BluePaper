@@ -48,8 +48,8 @@ android {
 
 configurations.all {
     resolutionStrategy {
-        force("androidx.core:core:1.19.1")
-        force("androidx.core:core-ktx:1.19.1")
+        force("androidx.core:core:1.20.0")
+        force("androidx.core:core-ktx:1.20.0")
         force(
             "io.netty:netty-codec-http2:4.2.22.Final",
             "io.netty:netty-codec-http:4.2.22.Final",
