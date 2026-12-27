@@ -53,7 +53,9 @@ class LivePrintTest {
                 transport = DeviceTransport.USB_PRINTER,
             )
             "ble" -> BleakBleTransport() to ScannedDevice(
-                "Y813BT-3456_LE", System.getenv("BLUEPAPER_LIVE_ADDRESS") ?: "E8:D4:1E:12:34:56", 0, emptyList(),
+                "Y813BT-3456_LE",
+                System.getenv("BLUEPAPER_LIVE_ADDRESS") ?: error("Set BLUEPAPER_LIVE_ADDRESS to the printer's LE address"),
+                0, emptyList(),
             )
             else -> error("BLUEPAPER_LIVE_PRINT must be usb or ble, was $mode")
         }
