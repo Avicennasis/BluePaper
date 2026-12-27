@@ -60,4 +60,16 @@ class EditorStateModelForPrinterTest {
         assertEquals(7, state.density.value)
         assertEquals("4x6 in", state.selectedLabelSize.value.displayName)
     }
+
+    @Test
+    fun `loading a design keeps its quantity within the editor's limits`() {
+        fun loaded(quantity: Int): Int {
+            state.loadDesign(LabelDesign(version = 2, model = "y813bt", quantity = quantity))
+            return state.quantity.value
+        }
+        assertEquals(5, loaded(5))
+        assertEquals(100, loaded(999_999))
+        assertEquals(1, loaded(0))
+        assertEquals(1, loaded(-3))
+    }
 }

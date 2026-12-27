@@ -5,6 +5,7 @@ import com.avicennasis.bluepaper.ble.BleTransport
 import com.avicennasis.bluepaper.config.DeviceConfig
 import com.avicennasis.bluepaper.config.DeviceRegistry
 import com.avicennasis.bluepaper.config.LabelSize
+import com.avicennasis.bluepaper.config.MAX_LABEL_QUANTITY
 import com.avicennasis.bluepaper.config.PrinterProtocol
 import com.avicennasis.bluepaper.printer.LabelJob
 import com.avicennasis.bluepaper.printer.LabelPrinter
@@ -463,7 +464,7 @@ class EditorState(
     // --- Printer config ---
 
     fun setDensity(d: Int) { _density.value = d.coerceIn(1, _selectedModel.value.maxDensity) }
-    fun setQuantity(q: Int) { _quantity.value = q.coerceIn(1, 100) }
+    fun setQuantity(q: Int) { _quantity.value = q.coerceIn(1, MAX_LABEL_QUANTITY) }
 
     fun selectModel(modelName: String) {
         val config = DeviceRegistry.get(modelName) ?: return
@@ -524,7 +525,7 @@ class EditorState(
         }
         if (matchingSize != null) _selectedLabelSize.value = matchingSize
         _density.value = migrated.density
-        _quantity.value = migrated.quantity
+        setQuantity(migrated.quantity) // a design file can hold any number
         _elements.value = migrated.elements.map { it.toLabelElement() }
         // Fix: advance nextId past any IDs loaded from the design to prevent collisions
         val maxSuffix = _elements.value.mapNotNull {

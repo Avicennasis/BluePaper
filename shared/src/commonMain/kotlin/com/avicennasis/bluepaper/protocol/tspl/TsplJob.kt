@@ -1,6 +1,7 @@
 package com.avicennasis.bluepaper.protocol.tspl
 
 import com.avicennasis.bluepaper.config.LabelSize
+import com.avicennasis.bluepaper.config.MAX_LABEL_QUANTITY
 import com.avicennasis.bluepaper.config.TsplSettings
 import kotlin.math.roundToInt
 
@@ -27,7 +28,7 @@ object TsplJob {
         require(rows.isNotEmpty()) { "No rows to print" }
         val bytesPerRow = rows[0].size
         require(rows.all { it.size == bytesPerRow }) { "Rows must all be $bytesPerRow bytes" }
-        require(quantity >= 1) { "Quantity must be at least 1, was $quantity" }
+        require(quantity in 1..MAX_LABEL_QUANTITY) { "Quantity must be 1-$MAX_LABEL_QUANTITY, was $quantity" }
 
         val header = buildString {
             line("SIZE ${label.widthMm.roundToInt()} mm,${label.heightMm.roundToInt()} mm")

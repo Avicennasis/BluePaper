@@ -99,7 +99,9 @@ GATT services seen:
 **Flow control (inferred, works):** on subscribing to `ff03` the printer sends `01 07` and
 `02 f4 00`, then `01 01` after every `ff02` write. The bridge reads `01 n` as n write credits and
 `02 lo hi` as the printer's MTU (244), and sends one chunk per credit. It errors out if no credit
-arrives for 5 s.
+arrives for 5 s, or if the whole job takes longer than 30 s plus 1 s per KB (150 s for a 120 KB label).
+Disconnecting during a job stops it at once: the app sends the bridge SIGTERM, and the bridge drops the
+job, closes the link and exits.
 
 **Speed:** bleak's `max_write_without_response_size` for `ff02` came back as 20 on this link, so
 chunks are 20 bytes (6116 writes, ~28 s per label). `client.mtu_size` is no use: on BlueZ it

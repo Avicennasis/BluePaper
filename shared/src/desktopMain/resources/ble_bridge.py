@@ -9,9 +9,12 @@ Commands (one per line, JSON):
   {"cmd": "write_stream", "data": "hex_string"}   (tspl profile: a whole print job)
   {"cmd": "disconnect"}
   {"cmd": "quit"}
+
+SIGTERM abandons the command in progress, disconnects the printer and exits without a reply.
 """
 
 import asyncio
+import signal
 import sys
 import json
 from typing import Optional
@@ -38,6 +41,12 @@ TSPL_FALLBACK_CHAR = "00002af1-0000-1000-8000-00805f9b34fb"
 TSPL_FALLBACK_CHUNK = 20
 TSPL_FALLBACK_PACE = 0.005
 CREDIT_TIMEOUT = 5.0
+# Limit for a whole job. CREDIT_TIMEOUT starts again with every credit, so on its own a printer
+# granting each one just in time could hold a 120 KB job (~6,000 writes) for hours.
+JOB_TIMEOUT_BASE = 30.0
+JOB_MIN_RATE = 1024  # bytes per second; the Y813BT manages about 4 KB/s
+# How long to wait for the link to close when told to stop; the app force-kills after 3 s.
+CLOSE_TIMEOUT = 2.0
 
 # A 4x6 job is ~120 KB, ~240 KB as hex on one line; asyncio's default line limit is 64 KB.
 STDIN_LIMIT = 8 * 1024 * 1024
@@ -88,6 +97,30 @@ class CreditGate:
             self._changed.clear()
             await asyncio.wait_for(self._changed.wait(), remaining)
         self.credits -= 1
+
+
+class JobTimeout(Exception):
+    """A print job ran past its overall limit."""
+
+
+def job_time_limit(size: int) -> float:
+    """Seconds a job of `size` bytes may take."""
+    return JOB_TIMEOUT_BASE + size / JOB_MIN_RATE
+
+
+async def with_time_limit(limit: float, job):
+    """Awaits `job`, cancelling it and raising JobTimeout after `limit` seconds. Unlike
+    asyncio.wait_for, that can't be mistaken for a TimeoutError raised by the job itself."""
+    task = asyncio.ensure_future(job)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=limit)
+        if not done:
+            raise JobTimeout
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task}, timeout=CLOSE_TIMEOUT)
 
 
 def split_chunks(data: bytes, size: int) -> list:
@@ -274,10 +307,16 @@ async def do_write_stream(hex_data: str):
         return
     try:
         data = bytes.fromhex(hex_data)
+        limit = job_time_limit(len(data))
         if tspl_mode == "credit":
-            count = await stream_credit(client, gate, data, tspl_payload_limit)
+            job = stream_credit(client, gate, data, tspl_payload_limit)
         else:
-            count = await stream_paced(client, data)
+            job = stream_paced(client, data)
+        try:
+            count = await with_time_limit(limit, job)
+        except JobTimeout:
+            respond({"error": f"The printer took too long to accept the label (over {limit:.0f} s)."})
+            return
         respond({"ok": True, "bytes": len(data), "chunks": count})
     except asyncio.TimeoutError:
         respond({"error": f"The printer stopped accepting data (no flow-control credit in {CREDIT_TIMEOUT:g} s)."})
@@ -285,14 +324,18 @@ async def do_write_stream(hex_data: str):
         respond({"error": str(e) or type(e).__name__})
 
 
-async def do_disconnect():
+async def close_client(timeout: Optional[float] = None):
     global client
     if client:
         try:
-            await client.disconnect()
-        except:
+            await asyncio.wait_for(client.disconnect(), timeout)
+        except Exception:
             pass
         client = None
+
+
+async def do_disconnect():
+    await close_client()
     respond({"disconnected": True})
 
 
@@ -339,9 +382,15 @@ async def process_command(line: str):
 
 
 async def main():
+    loop = asyncio.get_running_loop()
+    main_task = asyncio.current_task()
+    assert main_task is not None
+    try:
+        loop.add_signal_handler(signal.SIGTERM, main_task.cancel)
+    except NotImplementedError:
+        pass  # Windows
     respond({"ready": True})
 
-    loop = asyncio.get_event_loop()
     reader = asyncio.StreamReader(limit=STDIN_LIMIT)
     protocol = asyncio.StreamReaderProtocol(reader)
     await loop.connect_read_pipe(lambda: protocol, sys.stdin)
@@ -356,6 +405,10 @@ async def main():
                 continue
             if not await process_command(line):
                 break
+        except asyncio.CancelledError:
+            # SIGTERM. No reply: the app would take it as the answer to the command it abandoned.
+            await close_client(CLOSE_TIMEOUT)
+            return
         except Exception as e:
             respond({"error": str(e)})
             break

@@ -1,6 +1,7 @@
 package com.avicennasis.bluepaper.protocol.tspl
 
 import com.avicennasis.bluepaper.config.LabelSize
+import com.avicennasis.bluepaper.config.MAX_LABEL_QUANTITY
 import com.avicennasis.bluepaper.config.TsplSettings
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -66,5 +67,14 @@ class TsplJobTest {
             TsplJob.build(listOf(ByteArray(2), ByteArray(3)), label, 10, 1, TsplSettings())
         }
         assertFailsWith<IllegalArgumentException> { TsplJob.build(listOf(ByteArray(2)), label, 10, 0, TsplSettings()) }
+    }
+
+    @Test
+    fun `quantity is capped at the editor's limit`() {
+        val rows = listOf(ByteArray(2))
+        TsplJob.build(rows, label, 10, MAX_LABEL_QUANTITY, TsplSettings())
+        assertFailsWith<IllegalArgumentException> {
+            TsplJob.build(rows, label, 10, MAX_LABEL_QUANTITY + 1, TsplSettings())
+        }
     }
 }

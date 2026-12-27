@@ -21,6 +21,8 @@ import kotlinx.serialization.json.*
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** The bridge profile for a printer: "tspl" for TSPL models, else "niimbot". */
 internal fun bridgeProfile(deviceName: String): String {
@@ -52,7 +54,9 @@ internal fun ByteArray.toHex(): String {
  * BLE transport using Python Bleak via persistent subprocess.
  * More reliable than dbus-java for GATT operations.
  */
-class BleakBleTransport : BleTransport {
+class BleakBleTransport internal constructor(private val bridgeCommand: () -> List<String>) : BleTransport {
+
+    constructor() : this({ listOf("python3", findBridgeScript()) })
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<ConnectionState> = _connectionState
@@ -62,38 +66,12 @@ class BleakBleTransport : BleTransport {
     private var reader: BufferedReader? = null
     private val commandMutex = Mutex()
 
-    private fun findBridgeScript(): String {
-        // Try to find the script in various locations
-        val locations = listOf(
-            "ble_bridge.py",
-            "shared/src/desktopMain/resources/ble_bridge.py",
-            System.getProperty("user.home") + "/.local/share/bluepaper/ble_bridge.py",
-        )
-        for (loc in locations) {
-            if (File(loc).exists()) return loc
-        }
-        // Fall back to classpath resource
-        val resource = BleakBleTransport::class.java.getResource("/ble_bridge.py")
-        if (resource != null) {
-            // Extract to temp file
-            val tempFile = File.createTempFile("ble_bridge", ".py")
-            tempFile.deleteOnExit()
-            resource.openStream().use { input ->
-                tempFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-            return tempFile.absolutePath
-        }
-        throw PrinterException("ble_bridge.py not found")
-    }
-
     private suspend fun ensureProcess(): Pair<BufferedWriter, BufferedReader> = withContext(Dispatchers.IO) {
         if (process == null || !process!!.isAlive) {
-            val script = findBridgeScript()
-            println("[BleakBleTransport] Starting bridge: python3 $script")
+            val command = bridgeCommand()
+            println("[BleakBleTransport] Starting bridge: ${command.joinToString(" ")}")
 
-            process = ProcessBuilder("python3", script)
+            process = ProcessBuilder(command)
                 .redirectErrorStream(true)
                 .start()
 
@@ -121,7 +99,12 @@ class BleakBleTransport : BleTransport {
         w.newLine()
         w.flush()
 
-        val response = r.readLine() ?: throw PrinterException("Bridge closed unexpectedly")
+        val response = try { r.readLine() } catch (_: IOException) { null }
+        if (response == null) {
+            // disconnect() stops the bridge under a running command.
+            val closing = _connectionState.value.let { it == ConnectionState.DISCONNECTING || it == ConnectionState.DISCONNECTED }
+            throw if (closing) PrinterNotConnectedException() else PrinterException("Bridge closed unexpectedly")
+        }
         println("[BleakBleTransport] Received: $response")
 
         try {
@@ -164,18 +147,32 @@ class BleakBleTransport : BleTransport {
         println("[BleakBleTransport] disconnect() called")
         _connectionState.value = ConnectionState.DISCONNECTING
 
-        try {
-            val cmd = buildJsonObject { put("cmd", "disconnect") }
-            commandMutex.withLock { sendCommand(cmd) }
-        } catch (_: Exception) { }
+        if (commandMutex.tryLock()) {
+            try {
+                sendCommand(buildJsonObject { put("cmd", "disconnect") })
+            } catch (_: Exception) {
+            } finally {
+                commandMutex.unlock()
+            }
 
-        // Kill the process
-        try {
-            val cmd = buildJsonObject { put("cmd", "quit") }
-            writer?.write(cmd.toString())
-            writer?.newLine()
-            writer?.flush()
-        } catch (_: Exception) { }
+            try {
+                val cmd = buildJsonObject { put("cmd", "quit") }
+                writer?.write(cmd.toString())
+                writer?.newLine()
+                writer?.flush()
+            } catch (_: Exception) { }
+        } else {
+            // A command is running, and a print job can hold the bridge for minutes. Don't wait for
+            // it: on SIGTERM the bridge drops it, closes the Bluetooth link and exits. Killing the
+            // bridge outright would leave BlueZ connected to the printer. The process handle is used
+            // because Process.destroy() also closes the pipes.
+            process?.let { bridge ->
+                withContext(Dispatchers.IO) {
+                    bridge.toHandle().destroy()
+                    bridge.waitFor(BRIDGE_STOP_SECONDS, TimeUnit.SECONDS)
+                }
+            }
+        }
 
         process?.destroyForcibly()
         process = null
@@ -248,5 +245,36 @@ class BleakBleTransport : BleTransport {
         val error = result["error"]?.jsonPrimitive?.content ?: return
         if (error == "not connected") throw PrinterNotConnectedException()
         throw PrinterException(error)
+    }
+
+    private companion object {
+        /** The bridge allows itself 2 s to close the link. */
+        const val BRIDGE_STOP_SECONDS = 3L
+
+        private fun findBridgeScript(): String {
+            // Try to find the script in various locations
+            val locations = listOf(
+                "ble_bridge.py",
+                "shared/src/desktopMain/resources/ble_bridge.py",
+                System.getProperty("user.home") + "/.local/share/bluepaper/ble_bridge.py",
+            )
+            for (loc in locations) {
+                if (File(loc).exists()) return loc
+            }
+            // Fall back to classpath resource
+            val resource = BleakBleTransport::class.java.getResource("/ble_bridge.py")
+            if (resource != null) {
+                // Extract to temp file
+                val tempFile = File.createTempFile("ble_bridge", ".py")
+                tempFile.deleteOnExit()
+                resource.openStream().use { input ->
+                    tempFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                return tempFile.absolutePath
+            }
+            throw PrinterException("ble_bridge.py not found")
+        }
     }
 }

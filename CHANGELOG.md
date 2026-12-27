@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Selecting a printer model resets density to that model's default.
 
 ### Fixed
+- A design file could ask for any number of labels. Opening one now applies the editor's limit of 100,
+  and TSPL jobs refuse more.
+- A Bluetooth TSPL job had no overall time limit, so a printer that kept answering slowly could hold it
+  open for hours. It now gets 30 s plus 1 s per KB. Disconnect no longer waits for a running job.
 - Build failed when the default `java` is a JRE: `:shared` and `:androidApp` now pin the JDK 17 toolchain.
 - Connecting to a printer already connected to the PC failed with "device not found".
 - Replies were mismatched once the printer sent 0xD3 check-line notices, breaking print-status polling.
